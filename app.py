@@ -196,47 +196,85 @@ def add_indicators(df, fast, slow):
     return df
 
 def generate_signal(df, df_htf=None):
-    if len(df) < 30: return "HOLD", 0, 0, 0, ["Enough candles nei"]
+    if len(df) < 30:
+        return "HOLD", 0, 0, 0, ["Enough candles nei"]
+    
     last, prev = df.iloc[-2], df.iloc[-3]
     score, max_score, reasons = 0.0, 0.0, []
     
     max_score += 1.5
-    if last.EMA_F > last.EMA_S: score += 1.5; reasons.append("📈 EMA trend UP")
-    else: score -= 1.5; reasons.append("📉 EMA trend DOWN")
+    if last.EMA_F > last.EMA_S:
+        score += 1.5
+        reasons.append("📈 EMA trend UP")
+    else:
+        score -= 1.5
+        reasons.append("📉 EMA trend DOWN")
     
     max_score += 2.0
-    if prev.EMA_F <= prev.EMA_S and last.EMA_F > last.EMA_S: score += 2.0; reasons.append("✅ Bullish EMA crossover")
-    elif prev.EMA_F >= prev.EMA_S and last.EMA_F < last.EMA_S: score -= 2.0; reasons.append("❌ Bearish EMA crossover")
+    if prev.EMA_F <= prev.EMA_S and last.EMA_F > last.EMA_S:
+        score += 2.0
+        reasons.append("✅ Bullish EMA crossover")
+    elif prev.EMA_F >= prev.EMA_S and last.EMA_F < last.EMA_S:
+        score -= 2.0
+        reasons.append("❌ Bearish EMA crossover")
     
     max_score += 1.5
-    if last.RSI < 30: score += 1.5; reasons.append(f"🟢 RSI {last.RSI:.0f} oversold")
-    elif last.RSI > 70: score -= 1.5; reasons.append(f"🔴 RSI {last.RSI:.0f} overbought")
-    elif last.RSI < 45: score += 0.5; reasons.append(f"🟡 RSI {last.RSI:.0f} weak")
-    elif last.RSI > 55: score -= 0.5; reasons.append(f"🟡 RSI {last.RSI:.0f} strong")
+    if last.RSI < 30:
+        score += 1.5
+        reasons.append(f"🟢 RSI {last.RSI:.0f} oversold")
+    elif last.RSI > 70:
+        score -= 1.5
+        reasons.append(f"🔴 RSI {last.RSI:.0f} overbought")
+    elif last.RSI < 45:
+        score += 0.5
+        reasons.append(f"🟡 RSI {last.RSI:.0f} weak")
+    elif last.RSI > 55:
+        score -= 0.5
+        reasons.append(f"🟡 RSI {last.RSI:.0f} strong")
     
     max_score += 1.5
-    if last.MACD_H > 0 and last.MACD_H > prev.MACD_H: score += 1.5; reasons.append("🚀 MACD rising")
-    elif last.MACD_H < 0 and last.MACD_H < prev.MACD_H: score -= 1.5; reasons.append("⚠️ MACD falling")
+    if last.MACD_H > 0 and last.MACD_H > prev.MACD_H:
+        score += 1.5
+        reasons.append("🚀 MACD rising")
+    elif last.MACD_H < 0 and last.MACD_H < prev.MACD_H:
+        score -= 1.5
+        reasons.append("⚠️ MACD falling")
     
     max_score += 1.0
     if prev.VOL_MA > 0 and last.Volume > prev.VOL_MA * 1.5:
-        if last.Close > last.Open: score += 1.0; reasons.append("📊 High Vol Bullish")
-        else: score -= 1.0; reasons.append("📊 High Vol Bearish")
+        if last.Close > last.Open:
+            score += 1.0
+            reasons.append("📊 High Vol Bullish")
+        else:
+            score -= 1.0
+            reasons.append("📊 High Vol Bearish")
 
     if df_htf is not None and len(df_htf) > 50:
         max_score += 2.0
         h = df_htf.iloc[-1]
-        if h["Close"] > h["EMA_S"]: score += 2.0; reasons.append("🌊 Higher-TF UP")
-        else: score -= 2.0; reasons.append("🌊 Higher-TF DOWN")
+        if h["Close"] > h["EMA_S"]:
+            score += 2.0
+            reasons.append("🌊 Higher-TF UP")
+        else:
+            score -= 2.0
+            reasons.append("🌊 Higher-TF DOWN")
 
     confidence = int(abs(score) / max_score * 100) if max_score > 0 else 0
     thr = 0.35 * max_score
-    sig = "BUY" if score >= thr else "SELL" if score <= -thr else "HOLD"
+    if score >= thr:
+        sig = "BUY"
+    elif score <= -thr:
+        sig = "SELL"
+    else:
+        sig = "HOLD"
+        
     return sig, round(score, 1), round(max_score, 1), confidence, reasons
 
 def risk_levels(price, a, sig, rr=2.0, mult=1.5):
-    if sig == "BUY":  return price - mult*a, price + mult*rr*a
-    if sig == "SELL": return price + mult*a, price - mult*rr*a
+    if sig == "BUY":
+        return price - mult*a, price + mult*rr*a
+    if sig == "SELL":
+        return price + mult*a, price - mult*rr*a
     return None, None
 
 def seconds_to_next(interval_str):
@@ -245,20 +283,25 @@ def seconds_to_next(interval_str):
     s = now.hour*3600 + now.minute*60 + now.second
     return (m*60) - (s % (m*60))
 
-def fmt_cd(secs): return f"{secs//60}:{secs%60:02d}"
+def fmt_cd(secs):
+    return f"{secs//60}:{secs%60:02d}"
 
 @st.cache_data(ttl=25, show_spinner=False)
 def load(symbol, interval, period):
     try:
         df = yf.download(symbol, interval=interval, period=period, progress=False, auto_adjust=True)
-        if isinstance(df.columns, pd.MultiIndex): df.columns = df.columns.get_level_values(0)
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)
         df = df.dropna()
         return df if not df.empty else pd.DataFrame()
-    except Exception: return pd.DataFrame()
+    except Exception:
+        return pd.DataFrame()
 
 def telegram(token, chat_id, text):
-    try: requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat_id, "text": text}, timeout=10)
-    except Exception: pass
+    try:
+        requests.post(f"https://api.telegram.org/bot{token}/sendMessage", data={"chat_id": chat_id, "text": text}, timeout=10)
+    except Exception:
+        pass
 
 # ================================================================
 # HEADER UI
@@ -291,25 +334,33 @@ tab_chart, tab_scan = st.tabs(["📊 LIVE CHART", "🔎 MARKET SCANNER"])
 # ---------------- CHART TAB ----------------
 with tab_chart:
     opt_col, cust_col = st.columns([2, 1])
-    with opt_col: symbol = st.selectbox("Select Asset", MARKETS[market], format_func=name, key=f"sym_sel_{market}")
-    with cust_col: 
+    with opt_col:
+        symbol = st.selectbox("Select Asset", MARKETS[market], format_func=name, key=f"sym_sel_{market}")
+    with cust_col:
         custom = st.text_input("Custom Symbol", placeholder="e.g. TATASTEEL.NS", key="sym_cust")
-        if custom.strip(): symbol = custom.strip()
+        if custom.strip():
+            symbol = custom.strip()
 
-    with st.spinner("Fetching live data..."): df = load(symbol, interval, period)
+    with st.spinner("Fetching live data..."):
+        df = load(symbol, interval, period)
 
     if df.empty or len(df) < max(slow, 30) + 2:
         st.error("❌ Data unavailable. Market closed or invalid symbol.")
         st.stop()
 
     df = add_indicators(df, fast, slow)
+    
     df_htf = None
     if HTF[interval]:
         df_htf = load(symbol, HTF[interval], PERIODS[HTF[interval]])
-        if not df_htf.empty: df_htf = add_indicators(df_htf, fast, slow)
+        if not df_htf.empty:
+            df_htf = add_indicators(df_htf, fast, slow)
 
     sig, score, max_score, conf, reasons = generate_signal(df, df_htf)
-    live_price, closed_price, a = df["Close"].iloc[-1], df["Close"].iloc[-2], df["ATR"].iloc[-2]
+    
+    live_price = df["Close"].iloc[-1]
+    closed_price = df["Close"].iloc[-2]
+    a = df["ATR"].iloc[-2]
     sl, tp = risk_levels(closed_price, a, sig)
     delta = (live_price - closed_price) / closed_price * 100
 
@@ -325,6 +376,7 @@ with tab_chart:
 
     # STATS
     vol_ratio = (df["Volume"].iloc[-2] / df["VOL_MA"].iloc[-2]) if df["VOL_MA"].iloc[-2] > 0 else 0
+    
     st.markdown(
         f'<div class="stat-row">'
         f'  <div class="stat-card red"><div class="lbl">Stop Loss</div><div class="val">{fmt(sl) if sl else "–"}</div></div>'
@@ -340,7 +392,8 @@ with tab_chart:
             st.info(f"💰 **Trade Setup:** Buy ~{risk_amt / per_unit:,.2f} units | Risk: {fmt(risk_amt)} | SL: {fmt(sl)} | TP: {fmt(tp)}")
 
     with st.expander("🧠 Signal Reasoning", expanded=False):
-        for r in reasons: st.markdown(f"• {r}")
+        for r in reasons:
+            st.markdown(f"• {r}")
 
     # CHART
     cdf = df.tail(150)
@@ -352,6 +405,7 @@ with tab_chart:
     colors = ["#16c784" if c >= o else "#ea3943" for o, c in zip(cdf.Open, cdf.Close)]
     fig.add_trace(go.Bar(x=cdf.index, y=cdf.Volume, name="Vol", marker_color=colors, showlegend=False), 2, 1)
     fig.add_trace(go.Scatter(x=cdf.index, y=cdf.RSI, name="RSI", line=dict(color="#a78bfa")), 3, 1)
+    
     fig.add_hline(y=70, line_dash="dot", line_color="#ea3943", row=3, col=1)
     fig.add_hline(y=30, line_dash="dot", line_color="#16c784", row=3, col=1)
     
@@ -371,13 +425,19 @@ with tab_scan:
     with st.spinner(f"Scanning {len(syms)} symbols..."):
         for s in syms:
             d = load(s, interval, period)
+            
             if d.empty or len(d) < max(slow, 30) + 2:
-                results.append((s, None, None, None, None, 0)); continue
+                results.append((s, None, None, None, None, 0))
+                continue
+                
             d = add_indicators(d, fast, slow)
+            
             htf = None
             if HTF[interval]:
                 htf = load(s, HTF[interval], PERIODS[HTF[interval]])
-                if not htf.empty: htf = add_indicators(htf, fast, slow)
+                if not htf.empty:
+                    htf = add_indicators(htf, fast, slow)
+                    
             sg, sc, ms, cf, _ = generate_signal(d, htf)
             live_p = d["Close"].iloc[-1]
             chg = (live_p - d["Close"].iloc[-2]) / d["Close"].iloc[-2] * 100
@@ -388,4 +448,20 @@ with tab_scan:
     cols = st.columns(2)
     
     for i, (s, sg, sc, cf, p, chg) in enumerate(results):
-        
+        with cols[i % 2]:
+            if sg is None:
+                st.markdown(f'<div class="scan-card hold"><div class="sc-head"><span>{name(s)}</span></div><div class="sc-sig">—</div><div class="sc-price">Market Closed</div></div>', unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    f'<div class="scan-card {sg.lower()}">'
+                    f'  <div class="sc-head"><span>{name(s)}</span> <span style="font-size:0.8rem; background:rgba(255,255,255,0.1); padding:2px 8px; border-radius:10px;">{cf}%</span></div>'
+                    f'  <div class="sc-sig">{sg}</div>'
+                    f'  <div class="sc-price">{fmt(p)} ({chg:+.2f}%)</div>'
+                    f'  <div class="conf-bar"><div style="width:{cf}%"></div></div>'
+                    f'</div>', unsafe_allow_html=True)
+
+st.warning("⚠️ Educational tool only — NOT financial advice. Risk only 1-2% per trade.")
+
+if refresh > 0:
+    time.sleep(refresh)
+    st.rerun()
