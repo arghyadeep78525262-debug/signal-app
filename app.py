@@ -5,8 +5,7 @@ import numpy as np
 import requests
 import streamlit as st
 import yfinance as yf
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+import streamlit.components.v1 as components
 
 # ================================================================
 # PAGE CONFIG
@@ -38,6 +37,15 @@ fmt  = lambda p: f"{p:,.4f}" if p < 10 else f"{p:,.2f}"
 
 PERIODS = {"1m": "5d", "5m": "5d", "15m": "30d", "30m": "30d", "1h": "60d"}
 HTF     = {"1m": "5m", "5m": "15m", "15m": "1h", "30m": "1h", "1h": "1d"}
+
+# Map Yahoo Finance symbols to TradingView symbols
+TV_SYMBOLS = {
+    "BTC-USD": "BINANCE:BTCUSDT", "ETH-USD": "BINANCE:ETHUSDT", "SOL-USD": "BINANCE:SOLUSDT",
+    "^NSEI": "NSE:NIFTY", "^NSEBANK": "NSE:BANKNIFTY", "RELIANCE.NS": "NSE:RELIANCE",
+    "GC=F": "OANDA:XAUUSD", "SI=F": "OANDA:XAGUSD", "CL=F": "NYMEX:CL1!",
+    "AAPL": "NASDAQ:AAPL", "TSLA": "NASDAQ:TSLA", "NVDA": "NASDAQ:NVDA",
+    "USDINR=X": "FX_IDC:USDINR", "EURUSD=X": "FX:EURUSD", "USDJPY=X": "FX:USDJPY"
+}
 
 # ================================================================
 # PROFESSIONAL NEON UI
@@ -179,7 +187,7 @@ period = PERIODS[interval]
 symbol = st.selectbox("Asset", MARKETS[market], format_func=name)
 
 # CREATE TABS
-tab_signal, tab_chart = st.tabs(["⚡ Live Signal", "📊 Custom Chart"])
+tab_signal, tab_chart = st.tabs(["⚡ Live Signal", "📊 TradingView Chart"])
 
 # --- TAB 1: SIGNAL LOGIC ---
 with tab_signal:
@@ -225,51 +233,39 @@ with tab_signal:
     if st.button("🔄 Refresh Signal", use_container_width=True):
         st.rerun()
 
-# --- TAB 2: CUSTOM CHART (PLOTLY) ---
+# --- TAB 2: REAL TRADINGVIEW CHART ---
 with tab_chart:
-    if not df.empty and len(df) > 50:
-        cdf = df.tail(100) # Last 100 candles
-        
-        # Create Chart with Pan mode default
-        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.75, 0.25], vertical_spacing=0.05)
-        
-        # Candlesticks
-        fig.add_trace(go.Candlestick(
-            x=cdf.index, open=cdf.Open, high=cdf.High, low=cdf.Low, close=cdf.Close,
-            increasing_line_color="#00FF88", decreasing_line_color="#FF0055", name="Price"
-        ), row=1, col=1)
-        
-        # EMAs
-        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.EMA_9, line=dict(color="#00F0FF", width=1.5), name="EMA 9"), row=1, col=1)
-        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.EMA_21, line=dict(color="#FFAA00", width=1.5), name="EMA 21"), row=1, col=1)
-        
-        # RSI
-        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.RSI, line=dict(color="#B600FF", width=1.5), name="RSI"), row=2, col=1)
-        fig.add_hline(y=70, line_dash="dot", line_color="#FF0055", row=2, col=1)
-        fig.add_hline(y=30, line_dash="dot", line_color="#00FF88", row=2, col=1)
-
-        # Update layout for smooth mobile interaction
-        fig.update_layout(
-            height=500, 
-            template="plotly_dark", 
-            xaxis_rangeslider_visible=False,
-            margin=dict(l=0, r=0, t=10, b=0), 
-            paper_bgcolor="rgba(0,0,0,0)", 
-            plot_bgcolor="rgba(0,0,0,0)",
-            legend=dict(orientation="h", y=1.02, x=0),
-            dragmode="pan",             # IMPORTANT: Fixes the auto-zoom on click
-            yaxis=dict(fixedrange=True), # Stops Y-axis from zooming randomly
-            xaxis=dict(fixedrange=False) # Allows panning left/right
-        )
-        
-        # Plotly Config: Removes Toolbar and stops scroll zoom conflict
-        chart_config = {
-            'displayModeBar': False, 
-            'scrollZoom': False,      # Prevents auto-zoom on scroll
-            'doubleClick': 'reset',   # Double tap resets instead of zooming
-            'displaylogo': False
-        }
-        
-        st.plotly_chart(fig, use_container_width=True, config=chart_config)
-    else:
-        st.warning("Chart data not available.")
+    tv_symbol = TV_SYMBOLS.get(symbol, "BINANCE:BTCUSDT")
+    tv_interval = interval[:-1] if interval != "1h" else "60"
+    
+    # Real TradingView Widget with fixed height & enabled side toolbar for drawing
+    tv_widget = f"""
+    <div class="tradingview-widget-container" style="height:600px;width:100%">
+      <div id="tradingview_advanced_chart"></div>
+      <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+      <script type="text/javascript">
+      new TradingView.widget(
+      {{
+      "width": "100%",
+      "height": 600,
+      "symbol": "{tv_symbol}",
+      "interval": "{tv_interval}",
+      "timezone": "Etc/UTC",
+      "theme": "dark",
+      "style": "1",
+      "locale": "en",
+      "toolbar_bg": "#f1f3f6",
+      "enable_publishing": false,
+      "withdateranges": true,
+      "hide_side_toolbar": false, 
+      "allow_symbol_change": true,
+      "container_id": "tradingview_advanced_chart"
+    }}
+      );
+      </script>
+    </div>
+    """
+    components.html(tv_widget, height=620)
+    
+    st.info("💡 Phone e chart load hote 3-5 second lagte pare. Left side er toolbar diye drawing korte parbe.")
+    st.markdown(f"[🔗 Open {name(symbol)} in TradingView App](https://www.tradingview.com/chart/?symbol={tv_symbol})")
