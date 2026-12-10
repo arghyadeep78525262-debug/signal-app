@@ -229,6 +229,8 @@ with tab_signal:
 with tab_chart:
     if not df.empty and len(df) > 50:
         cdf = df.tail(100) # Last 100 candles
+        
+        # Create Chart with Pan mode default
         fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.75, 0.25], vertical_spacing=0.05)
         
         # Candlesticks
@@ -246,13 +248,28 @@ with tab_chart:
         fig.add_hline(y=70, line_dash="dot", line_color="#FF0055", row=2, col=1)
         fig.add_hline(y=30, line_dash="dot", line_color="#00FF88", row=2, col=1)
 
+        # Update layout for smooth mobile interaction
         fig.update_layout(
-            height=500, template="plotly_dark", xaxis_rangeslider_visible=False,
-            margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            legend=dict(orientation="h", y=1.02, x=0)
+            height=500, 
+            template="plotly_dark", 
+            xaxis_rangeslider_visible=False,
+            margin=dict(l=0, r=0, t=10, b=0), 
+            paper_bgcolor="rgba(0,0,0,0)", 
+            plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(orientation="h", y=1.02, x=0),
+            dragmode="pan",             # IMPORTANT: Fixes the auto-zoom on click
+            yaxis=dict(fixedrange=True), # Stops Y-axis from zooming randomly
+            xaxis=dict(fixedrange=False) # Allows panning left/right
         )
         
-        # TOOLBAR REMOVED HERE
-        st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+        # Plotly Config: Removes Toolbar and stops scroll zoom conflict
+        chart_config = {
+            'displayModeBar': False, 
+            'scrollZoom': False,      # Prevents auto-zoom on scroll
+            'doubleClick': 'reset',   # Double tap resets instead of zooming
+            'displaylogo': False
+        }
+        
+        st.plotly_chart(fig, use_container_width=True, config=chart_config)
     else:
         st.warning("Chart data not available.")
