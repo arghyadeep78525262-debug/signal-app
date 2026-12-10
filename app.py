@@ -4,17 +4,16 @@ import pandas as pd
 import numpy as np
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 import yfinance as yf
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 # ================================================================
 # PAGE CONFIG
 # ================================================================
 st.set_page_config(page_title="Signal Pro", page_icon="⚡", layout="centered", initial_sidebar_state="collapsed")
 
-# ================================================================
-# TELEGRAM CONFIG (TOMAR DETAILS)
-# ================================================================
+# TELEGRAM CONFIG
 TG_TOKEN = "9092789007:AAEstruE_WSEFZBp59tiHAwa2f5lgr-8My8"
 TG_CHAT_ID = "1543178101"
 
@@ -39,15 +38,6 @@ fmt  = lambda p: f"{p:,.4f}" if p < 10 else f"{p:,.2f}"
 
 PERIODS = {"1m": "5d", "5m": "5d", "15m": "30d", "30m": "30d", "1h": "60d"}
 HTF     = {"1m": "5m", "5m": "15m", "15m": "1h", "30m": "1h", "1h": "1d"}
-
-# Map Yahoo Finance symbols to TradingView symbols
-TV_SYMBOLS = {
-    "BTC-USD": "BINANCE:BTCUSDT", "ETH-USD": "BINANCE:ETHUSDT", "SOL-USD": "BINANCE:SOLUSDT",
-    "^NSEI": "NSE:NIFTY", "^NSEBANK": "NSE:BANKNIFTY", "RELIANCE.NS": "NSE:RELIANCE",
-    "GC=F": "OANDA:XAUUSD", "SI=F": "OANDA:XAGUSD", "CL=F": "NYMEX:CL1!",
-    "AAPL": "NASDAQ:AAPL", "TSLA": "NASDAQ:TSLA", "NVDA": "NASDAQ:NVDA",
-    "USDINR=X": "FX_IDC:USDINR", "EURUSD=X": "FX:EURUSD", "USDJPY=X": "FX:USDJPY"
-}
 
 # ================================================================
 # PROFESSIONAL NEON UI
@@ -105,10 +95,12 @@ def calculate_indicators(df):
     df["EMA_9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA_21"] = df["Close"].ewm(span=21, adjust=False).mean()
     df["EMA_50"] = df["Close"].ewm(span=50, adjust=False).mean()
+    
     delta = df["Close"].diff()
     gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
     loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
     df["RSI"] = 100 - (100 / (1 + gain/loss))
+    
     tr = pd.concat([df["High"]-df["Low"], (df["High"]-df["Close"].shift()).abs(), (df["Low"]-df["Close"].shift()).abs()], axis=1).max(axis=1)
     df["ATR"] = tr.ewm(alpha=1/14, adjust=False).mean()
     return df
@@ -187,7 +179,7 @@ period = PERIODS[interval]
 symbol = st.selectbox("Asset", MARKETS[market], format_func=name)
 
 # CREATE TABS
-tab_signal, tab_chart = st.tabs(["⚡ Live Signal", "📊 TradingView Chart"])
+tab_signal, tab_chart = st.tabs(["⚡ Live Signal", "📊 Custom Chart"])
 
 # --- TAB 1: SIGNAL LOGIC ---
 with tab_signal:
@@ -229,39 +221,37 @@ with tab_signal:
             st.markdown('<div style="text-align:center; font-size:0.9rem; color:#FFAA00; margin-top:15px; font-weight:500;">Market is choppy. No setup right now.</div>', unsafe_allow_html=True)
             st.session_state[f"alert_{symbol}_{interval}"] = "WAIT"
             
-    # Manual Refresh Button
     st.markdown("<br>", unsafe_allow_html=True)
     if st.button("🔄 Refresh Signal", use_container_width=True):
         st.rerun()
 
-# --- TAB 2: TRADINGVIEW CHART ---
+# --- TAB 2: CUSTOM CHART (PLOTLY) ---
 with tab_chart:
-    tv_symbol = TV_SYMBOLS.get(symbol, "BINANCE:BTCUSDT")
-    tv_interval = interval[:-1] if interval != "1h" else "60"
-    
-    tv_widget = f"""
-    <div class="tradingview-widget-container" style="height:600px;width:100%">
-      <div id="tradingview_chart"></div>
-      <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
-      <script type="text/javascript">
-      new TradingView.widget(
-      {{
-      "autosize": true,
-      "symbol": "{tv_symbol}",
-      "interval": "{tv_interval}",
-      "timezone": "Etc/UTC",
-      "theme": "dark",
-      "style": "1",
-      "locale": "en",
-      "toolbar_bg": "#f1f3f6",
-      "enable_publishing": false,
-      "withdateranges": true,
-      "hide_side_toolbar": false,
-      "allow_symbol_change": true,
-      "container_id": "tradingview_chart"
-    }}
-      );
-      </script>
-    </div>
-    """
-    components.html(tv_widget, height=600)
+    if not df.empty and len(df) > 50:
+        cdf = df.tail(100) # Last 100 candles
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.75, 0.25], vertical_spacing=0.05)
+        
+        # Candlesticks
+        fig.add_trace(go.Candlestick(
+            x=cdf.index, open=cdf.Open, high=cdf.High, low=cdf.Low, close=cdf.Close,
+            increasing_line_color="#00FF88", decreasing_line_color="#FF0055", name="Price"
+        ), row=1, col=1)
+        
+        # EMAs
+        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.EMA_9, line=dict(color="#00F0FF", width=1.5), name="EMA 9"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.EMA_21, line=dict(color="#FFAA00", width=1.5), name="EMA 21"), row=1, col=1)
+        
+        # RSI
+        fig.add_trace(go.Scatter(x=cdf.index, y=cdf.RSI, line=dict(color="#B600FF", width=1.5), name="RSI"), row=2, col=1)
+        fig.add_hline(y=70, line_dash="dot", line_color="#FF0055", row=2, col=1)
+        fig.add_hline(y=30, line_dash="dot", line_color="#00FF88", row=2, col=1)
+
+        fig.update_layout(
+            height=500, template="plotly_dark", xaxis_rangeslider_visible=False,
+            margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            legend=dict(orientation="h", y=1.02, x=0)
+        )
+        
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.warning("Chart data not available.")
