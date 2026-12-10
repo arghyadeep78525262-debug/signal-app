@@ -252,6 +252,7 @@ with tab_chart:
             legend=dict(orientation="h", y=1.02, x=0)
         )
         
-        st.plotly_chart(fig, use_container_width=True)
+        # TOOLBAR REMOVED HERE
+        st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
     else:
         st.warning("Chart data not available.")
