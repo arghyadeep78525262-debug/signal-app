@@ -13,7 +13,7 @@ import yfinance as yf
 st.set_page_config(page_title="Signal Pro", page_icon="⚡", layout="centered", initial_sidebar_state="collapsed")
 
 # ================================================================
-# TELEGRAM CONFIG (TOMAR DETAILS BOSANO ACHE)
+# TELEGRAM CONFIG (TOMAR DETAILS)
 # ================================================================
 TG_TOKEN = "9092789007:AAEstruE_WSEFZBp59tiHAwa2f5lgr-8My8"
 TG_CHAT_ID = "1543178101"
@@ -50,7 +50,7 @@ TV_SYMBOLS = {
 }
 
 # ================================================================
-# PROFESSIONAL NEON UI (DARK MODE)
+# PROFESSIONAL NEON UI
 # ================================================================
 st.markdown("""
 <style>
@@ -69,7 +69,6 @@ div[role="radiogroup"] > label { background: #1A1A1A !important; border: 1px sol
 div[role="radiogroup"] > label:has(input:checked) { background: #00F0FF !important; border-color: #00F0FF !important; color: #000 !important; box-shadow: 0 0 15px rgba(0, 240, 255, 0.4); }
 div[role="radiogroup"] > label > div:first-child { display: none !important; }
 
-/* MAIN SIGNAL CARD */
 .signal-card { border-radius: 20px; padding: 30px 20px; text-align: center; margin: 10px 0; position: relative; border: 1px solid #333; background: #121212; transition: all 0.3s ease; }
 .signal-card.buy { border-color: #00FF88; background: rgba(0, 255, 136, 0.05); box-shadow: 0 0 40px rgba(0, 255, 136, 0.15); }
 .signal-card.sell { border-color: #FF0055; background: rgba(255, 0, 85, 0.05); box-shadow: 0 0 40px rgba(255, 0, 85, 0.15); }
@@ -84,7 +83,6 @@ div[role="radiogroup"] > label > div:first-child { display: none !important; }
 .signal-card .price { font-size: 1.8rem; font-weight: 700; color: #FFF; }
 .signal-card .price span { font-size: 1rem; color: #888; font-weight: 400; }
 
-/* SL TP BOXES */
 .grid-box { background: #121212; border: 1px solid #333; border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 10px; }
 .grid-box .lbl { font-size: 0.75rem; color: #666; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
 .grid-box .val { font-size: 1.4rem; font-weight: 700; color: #FFF; }
@@ -100,19 +98,17 @@ div[role="radiogroup"] > label > div:first-child { display: none !important; }
 """, unsafe_allow_html=True)
 
 # ================================================================
-# BACKEND CALCULATIONS (TECHNICAL ANALYSIS)
+# BACKEND CALCULATIONS
 # ================================================================
 def calculate_indicators(df):
     df = df.copy()
     df["EMA_9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA_21"] = df["Close"].ewm(span=21, adjust=False).mean()
     df["EMA_50"] = df["Close"].ewm(span=50, adjust=False).mean()
-    
     delta = df["Close"].diff()
     gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
     loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
     df["RSI"] = 100 - (100 / (1 + gain/loss))
-    
     tr = pd.concat([df["High"]-df["Low"], (df["High"]-df["Close"].shift()).abs(), (df["Low"]-df["Close"].shift()).abs()], axis=1).max(axis=1)
     df["ATR"] = tr.ewm(alpha=1/14, adjust=False).mean()
     return df
@@ -124,75 +120,47 @@ def detect_fvg_and_patterns(df):
     df['Bull_Engulf'] = 0
     df['Bear_Engulf'] = 0
     for i in range(2, len(df)):
-        # Fair Value Gaps
         if df['Low'].iloc[i] > df['High'].iloc[i-2]: df.loc[df.index[i], 'Bull_FVG'] = 1
         if df['High'].iloc[i] < df['Low'].iloc[i-2]: df.loc[df.index[i], 'Bear_FVG'] = 1
-        
-        # Engulfing Candlestick Patterns
         if df['Close'].iloc[i] > df['Open'].iloc[i] and df['Close'].iloc[i-1] < df['Open'].iloc[i-1]:
-            if df['Close'].iloc[i] > df['Open'].iloc[i-1] and df['Open'].iloc[i] < df['Close'].iloc[i-1]: 
-                df.loc[df.index[i], 'Bull_Engulf'] = 1
+            if df['Close'].iloc[i] > df['Open'].iloc[i-1] and df['Open'].iloc[i] < df['Close'].iloc[i-1]: df.loc[df.index[i], 'Bull_Engulf'] = 1
         if df['Close'].iloc[i] < df['Open'].iloc[i] and df['Close'].iloc[i-1] > df['Open'].iloc[i-1]:
-            if df['Close'].iloc[i] < df['Open'].iloc[i-1] and df['Open'].iloc[i] > df['Close'].iloc[i-1]: 
-                df.loc[df.index[i], 'Bear_Engulf'] = 1
+            if df['Close'].iloc[i] < df['Open'].iloc[i-1] and df['Open'].iloc[i] > df['Close'].iloc[i-1]: df.loc[df.index[i], 'Bear_Engulf'] = 1
     return df
 
 def generate_advanced_signal(df, df_htf=None):
-    if len(df) < 50: 
-        return "WAIT", 0, None, None
-    
-    last = df.iloc[-2] # Closed Candle
+    if len(df) < 50: return "WAIT", 0, None, None
+    last = df.iloc[-2]
     score = 0.0
-    
-    # 1. Trend (EMA 50)
     if last["Close"] > last["EMA_50"]: score += 15
     else: score -= 15
-    
-    # 2. Momentum (EMA Cross)
     if last["EMA_9"] > last["EMA_21"]: score += 15
     else: score -= 15
-    
-    # 3. Smart Money Concepts (FVG)
     if last["Bull_FVG"] == 1: score += 25
     if last["Bear_FVG"] == 1: score -= 25
-    
-    # 4. Price Action (Engulfing)
     if last["Bull_Engulf"] == 1: score += 15
     if last["Bear_Engulf"] == 1: score -= 15
-    
-    # 5. RSI
     if last["RSI"] < 30: score += 15
     elif last["RSI"] > 70: score -= 15
-    
-    # 6. Higher Timeframe Confluence
     if df_htf is not None and len(df_htf) > 50:
         htf_last = df_htf.iloc[-1]
         if htf_last["Close"] > htf_last["EMA_21"]: score += 15
         else: score -= 15
-
     confidence = abs(score)
-    
-    # 75% STRICT FILTER
-    if confidence >= 75: 
-        sig = "BUY" if score > 0 else "SELL"
-    else: 
-        sig = "WAIT"
-
-    # Dynamic SL/TP based on ATR Volatility
+    if confidence >= 75: sig = "BUY" if score > 0 else "SELL"
+    else: sig = "WAIT"
     price = last["Close"]
     atr = last["ATR"]
     sl, tp = None, None
-    
     if sig == "BUY":
         sl = price - (1.5 * atr)
         tp = price + (3.0 * atr)
     elif sig == "SELL":
         sl = price + (1.5 * atr)
         tp = price - (3.0 * atr)
-        
     return sig, confidence, sl, tp
 
-@st.cache_data(ttl=5, show_spinner=False) 
+@st.cache_data(ttl=10, show_spinner=False) 
 def load(symbol, interval, period):
     try:
         df = yf.download(symbol, interval=interval, period=period, progress=False, auto_adjust=True)
@@ -202,14 +170,11 @@ def load(symbol, interval, period):
         df = calculate_indicators(df)
         df = detect_fvg_and_patterns(df)
         return df
-    except Exception: 
-        return pd.DataFrame()
+    except Exception: return pd.DataFrame()
 
 def send_telegram(text):
-    try: 
-        requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data={"chat_id": TG_CHAT_ID, "text": text, "parse_mode": "Markdown"}, timeout=5)
-    except Exception: 
-        pass
+    try: requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data={"chat_id": TG_CHAT_ID, "text": text, "parse_mode": "Markdown"}, timeout=5)
+    except Exception: pass
 
 # ================================================================
 # UI LAYOUT
@@ -240,7 +205,6 @@ with tab_signal:
 
         cls = "buy" if sig == "BUY" else "sell" if sig == "SELL" else "wait"
         
-        # HERO SIGNAL CARD
         st.markdown(
             f'<div class="signal-card {cls}">'
             f'  <div class="live-pill"><div class="live-dot"></div> LIVE</div>'
@@ -250,7 +214,6 @@ with tab_signal:
             f'</div>', unsafe_allow_html=True
         )
 
-        # TRADE SETUP & TELEGRAM
         if sig in ["BUY", "SELL"]:
             c1, c2 = st.columns(2)
             with c1: st.markdown(f'<div class="grid-box sl"><div class="lbl">Stop Loss</div><div class="val">{fmt(sl)}</div></div>', unsafe_allow_html=True)
@@ -263,8 +226,13 @@ with tab_signal:
                 send_telegram(msg)
                 st.session_state[key] = sig
         else:
-            st.markdown('<div style="text-align:center; font-size:0.9rem; color:#FFAA00; margin-top:15px; font-weight:500;">Market is choppy. No high-probability setup right now.</div>', unsafe_allow_html=True)
+            st.markdown('<div style="text-align:center; font-size:0.9rem; color:#FFAA00; margin-top:15px; font-weight:500;">Market is choppy. No setup right now.</div>', unsafe_allow_html=True)
             st.session_state[f"alert_{symbol}_{interval}"] = "WAIT"
+            
+    # Manual Refresh Button
+    st.markdown("<br>", unsafe_allow_html=True)
+    if st.button("🔄 Refresh Signal", use_container_width=True):
+        st.rerun()
 
 # --- TAB 2: TRADINGVIEW CHART ---
 with tab_chart:
@@ -297,9 +265,3 @@ with tab_chart:
     </div>
     """
     components.html(tv_widget, height=600)
-
-# ================================================================
-# AUTO REFRESH (5 SECONDS)
-# ================================================================
-time.sleep(5)
-st.rerun()
